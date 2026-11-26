@@ -28,6 +28,8 @@ export interface PrinterOptions {
 	additionalStyles?: string[]
 	enableWarnings?: boolean
 	outlineContainerSelector?: string
+	usePagedJs?: boolean
+	pagedJsTimeout?: number
 }
 
 export class Printer extends EventEmitter {
@@ -49,6 +51,8 @@ export class Printer extends EventEmitter {
 	private pages: Map<string, Page>;
 	private browser?: Browser;
 	private outlineContainerSelector: string;
+	private usePagedJs: boolean;
+	private pagedJsTimeout: number;
 	public content?: string;
 
 	constructor(options: PrinterOptions = {}) {
@@ -70,6 +74,8 @@ export class Printer extends EventEmitter {
 		this.additionalStyles = options.additionalStyles ?? [];
 		this.enableWarnings = options.enableWarnings ?? false;
 		this.outlineContainerSelector = options.outlineContainerSelector ?? "";
+		this.usePagedJs = options.usePagedJs ?? false;
+		this.pagedJsTimeout = options.pagedJsTimeout ?? 60000;
 
 		this.pages = new Map();
 
@@ -173,6 +179,23 @@ export class Printer extends EventEmitter {
 				await page.addScriptTag({
 					path: script,
 				});
+			}
+
+			if (this.usePagedJs) {
+				await page.addScriptTag({
+					url: "https://unpkg.com/pagedjs/dist/paged.polyfill.js",
+				});
+				await page.evaluate(() => {
+					(window as any).__pagedRendered = false;
+					(window as any).PagedConfig = {
+						auto: true,
+						after: () => { (window as any).__pagedRendered = true; },
+					};
+				});
+				await page.waitForFunction(
+					() => (window as any).__pagedRendered === true,
+					{ timeout: this.pagedJsTimeout },
+				);
 			}
 
 			await page.waitForNetworkIdle({
